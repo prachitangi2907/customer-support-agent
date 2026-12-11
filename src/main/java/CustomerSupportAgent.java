@@ -26,6 +26,16 @@ public class CustomerSupportAgent {
             }
             return "Cannot cancel: Order ID not found.";
         }
+
+        @Tool("Get the refund status of an order using its order ID")
+        public String getRefundStatus(String orderId) {
+            if ("ORD-123".equalsIgnoreCase(orderId)) {
+                return "No refund initiated for ORD-123 because the order has already shipped.";
+            } else if ("ORD-456".equalsIgnoreCase(orderId)) {
+                return "Refund for ORD-456 is initiated and typically reflects within 3-5 business days.";
+            }
+            return "Refund record not found for the given order ID.";
+        }
     }
 
     interface Assistant {
