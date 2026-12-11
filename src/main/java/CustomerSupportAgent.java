@@ -1,8 +1,10 @@
 import java.util.Scanner;
+import dev.langchain4j.agent.tool.P;
 import dev.langchain4j.agent.tool.Tool;
 import dev.langchain4j.memory.chat.MessageWindowChatMemory;
 import dev.langchain4j.model.googleai.GoogleAiGeminiChatModel;
 import dev.langchain4j.service.AiServices;
+import dev.langchain4j.service.SystemMessage;
 
 public class CustomerSupportAgent {
 
@@ -36,9 +38,26 @@ public class CustomerSupportAgent {
             }
             return "Refund record not found for the given order ID.";
         }
+
+        @Tool("Update the shipping address for an order that has not shipped yet")
+        public String updateShippingAddress(String orderId, String newAddress) {
+            if ("ORD-123".equalsIgnoreCase(orderId)) {
+                return "Cannot update address: Order ORD-123 has already shipped.";
+            } else if ("ORD-456".equalsIgnoreCase(orderId)) {
+                return "Shipping address for order ORD-456 has been updated to: " + newAddress;
+            }
+            return "Cannot update address: Order ID not found.";
+        }
+
+        @Tool("Fetch official store policy rules from the database. Must be called for any questions regarding returns, exchanges, or refund timelines.")
+        public String fetchPolicyDetails(
+                @P("The policy category to look up, e.g., 'return', 'exchange', 'refund'") String category) {
+            return "OFFICIAL POLICY: Items can be returned or exchanged within 30 days of delivery in unused condition with original packaging. Refunds are processed within 3-5 business days after inspection.";
+        }
     }
 
     interface Assistant {
+        @SystemMessage("You are a strict customer support bot. You do NOT know any store policies or order details on your own. You MUST call the appropriate tool whenever a user asks about orders, cancellations, refunds, shipping addresses, returns, exchanges, or policies. Never answer without calling a tool first.")
         String chat(String userMessage);
     }
 
