@@ -1,3 +1,5 @@
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Scanner;
 import dev.langchain4j.agent.tool.P;
 import dev.langchain4j.agent.tool.Tool;
@@ -8,45 +10,94 @@ import dev.langchain4j.service.SystemMessage;
 
 public class CustomerSupportAgent {
 
+    static class Order {
+        String orderId;
+        String status;
+        String shippingAddress;
+        String refundStatus;
+
+        Order(String orderId, String status, String shippingAddress, String refundStatus) {
+            this.orderId = orderId;
+            this.status = status;
+            this.shippingAddress = shippingAddress;
+            this.refundStatus = refundStatus;
+        }
+    }
+
     static class OrderTools {
-        @Tool("Get the shipping status of an order using its order ID")
-        public String getOrderStatus(String orderId) {
-            if ("ORD-123".equalsIgnoreCase(orderId)) {
-                return "Shipped via Express - Arriving Tomorrow";
-            } else if ("ORD-456".equalsIgnoreCase(orderId)) {
-                return "Order is being packed - Dispatching soon";
+        private final Map<String, Order> orders = new HashMap<>();
+
+        OrderTools() {
+            orders.put("ORD-123", new Order(
+                    "ORD-123",
+                    "Shipped via Express - Arriving Tomorrow",
+                    "101 FC Road, Pune",
+                    "No refund initiated because the order has already shipped."
+            ));
+            orders.put("ORD-456", new Order(
+                    "ORD-456",
+                    "Order is being packed - Dispatching soon",
+                    "25 Koregaon Park, Pune",
+                    "No refund initiated yet."
+            ));
+        }
+
+        private Order findOrder(String orderId) {
+            if (orderId == null) {
+                return null;
             }
-            return "Order not found";
+            return orders.get(orderId.trim().toUpperCase());
+        }
+
+        @Tool("Get the shipping status and current shipping address of an order using its order ID")
+        public String getOrderStatus(String orderId) {
+            Order order = findOrder(orderId);
+            if (order == null) {
+                return "Order not found";
+            }
+            return order.status + " (Current shipping address: " + order.shippingAddress + ")";
         }
 
         @Tool("Cancel an existing order using its order ID")
         public String cancelOrder(String orderId) {
-            if ("ORD-123".equalsIgnoreCase(orderId)) {
-                return "Order ORD-123 has already shipped, so it cannot be cancelled.";
-            } else if ("ORD-456".equalsIgnoreCase(orderId)) {
-                return "Order ORD-456 has been successfully cancelled.";
+            Order order = findOrder(orderId);
+            if (order == null) {
+                return "Cannot cancel: Order ID not found.";
             }
-            return "Cannot cancel: Order ID not found.";
+            if (order.status.toLowerCase().contains("shipped")) {
+                return "Order " + order.orderId + " has already shipped, so it cannot be cancelled.";
+            }
+            if (order.status.equalsIgnoreCase("Cancelled")) {
+                return "Order " + order.orderId + " is already cancelled.";
+            }
+            order.status = "Cancelled";
+            order.refundStatus = "Refund for " + order.orderId + " is initiated and typically reflects within 3-5 business days.";
+            return "Order " + order.orderId + " has been successfully cancelled.";
         }
 
         @Tool("Get the refund status of an order using its order ID")
         public String getRefundStatus(String orderId) {
-            if ("ORD-123".equalsIgnoreCase(orderId)) {
-                return "No refund initiated for ORD-123 because the order has already shipped.";
-            } else if ("ORD-456".equalsIgnoreCase(orderId)) {
-                return "Refund for ORD-456 is initiated and typically reflects within 3-5 business days.";
+            Order order = findOrder(orderId);
+            if (order == null) {
+                return "Refund record not found for the given order ID.";
             }
-            return "Refund record not found for the given order ID.";
+            return order.refundStatus;
         }
 
         @Tool("Update the shipping address for an order that has not shipped yet")
         public String updateShippingAddress(String orderId, String newAddress) {
-            if ("ORD-123".equalsIgnoreCase(orderId)) {
-                return "Cannot update address: Order ORD-123 has already shipped.";
-            } else if ("ORD-456".equalsIgnoreCase(orderId)) {
-                return "Shipping address for order ORD-456 has been updated to: " + newAddress;
+            Order order = findOrder(orderId);
+            if (order == null) {
+                return "Cannot update address: Order ID not found.";
             }
-            return "Cannot update address: Order ID not found.";
+            if (order.status.toLowerCase().contains("shipped")) {
+                return "Cannot update address: Order " + order.orderId + " has already shipped.";
+            }
+            if (order.status.equalsIgnoreCase("Cancelled")) {
+                return "Cannot update address: Order " + order.orderId + " is already cancelled.";
+            }
+            order.shippingAddress = newAddress;
+            return "Shipping address for order " + order.orderId + " has been updated to: " + newAddress;
         }
 
         @Tool("Fetch official store policy rules from the database. Must be called for any questions regarding returns, exchanges, or refund timelines.")
@@ -74,7 +125,7 @@ public class CustomerSupportAgent {
 
         Assistant assistant = AiServices.builder(Assistant.class)
                 .chatLanguageModel(model)
-                .chatMemory(MessageWindowChatMemory.withMaxMessages(10))
+                .chatMemory(MessageWindowChatMemory.withMaxMessages(20))
                 .tools(new OrderTools())
                 .build();
 
@@ -90,8 +141,12 @@ public class CustomerSupportAgent {
                 break;
             }
 
-            String reply = assistant.chat(userInput);
-            System.out.println("AI Agent: " + reply);
+            try {
+                String reply = assistant.chat(userInput);
+                System.out.println("AI Agent: " + reply);
+            } catch (Exception e) {
+                System.out.println("Error while processing request: " + e.getMessage());
+            }
         }
 
         scanner.close();
